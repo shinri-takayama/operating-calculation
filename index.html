@@ -6,466 +6,534 @@
   <title>ピピっと！稼働時間計算</title>
   <style>
     :root{
-      /* not-too-white, Apple-ish warm gray */
       --bg1:#eef0f4;
       --bg2:#e7eaf0;
-
-      --card:#f6f7f9;
-      --card2:#ffffff;
-      --stroke: rgba(0,0,0,.10);
-
-      --text: rgba(0,0,0,.86);
-      --muted: rgba(0,0,0,.56);
-
-      --shadow: 0 16px 44px rgba(0,0,0,.12);
-      --radius: 18px;
-
+      --stroke:rgba(0,0,0,.10);
+      --text:rgba(0,0,0,.86);
+      --muted:rgba(0,0,0,.56);
       --blue:#0071e3;
       --blue2:#4aa3ff;
+      --green:#1a7f37;
     }
 
     *{ box-sizing:border-box; }
+    [hidden]{ display:none !important; }
+
     body{
       margin:0;
       min-height:100svh;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
-      color: var(--text);
+      font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
+      color:var(--text);
       background:
         radial-gradient(1200px 700px at 20% 0%, rgba(0,113,227,.10), transparent 55%),
         radial-gradient(900px 600px at 90% 30%, rgba(74,163,255,.08), transparent 55%),
         linear-gradient(180deg, var(--bg1), var(--bg2));
-      padding: 28px 16px;
+      padding:28px 16px;
       display:flex;
       align-items:flex-start;
       justify-content:center;
+      -webkit-tap-highlight-color:transparent;
     }
 
-    .wrap{ width:100%; max-width: 560px; }
+    button, select{ font:inherit; color:inherit; }
+    button{ cursor:pointer; }
+    button:focus-visible, select:focus-visible{
+      outline:none;
+      border-color:rgba(0,113,227,.55);
+      box-shadow:0 0 0 4px rgba(0,113,227,.16);
+    }
+    .num{ font-variant-numeric:tabular-nums; }
 
     .card{
-      border: 1px solid var(--stroke);
-      background: linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.15));
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
+      width:100%;
+      max-width:560px;
+      border:1px solid var(--stroke);
+      background:linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.15));
+      border-radius:18px;
+      box-shadow:0 16px 44px rgba(0,0,0,.12);
       overflow:hidden;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter:blur(8px);
+      -webkit-backdrop-filter:blur(8px);
     }
 
     .header{
-      padding: 18px 18px 14px;
-      border-bottom: 1px solid rgba(0,0,0,.08);
+      padding:18px 18px 14px;
+      border-bottom:1px solid rgba(0,0,0,.08);
       display:flex;
       align-items:center;
       gap:12px;
-      background:
-        linear-gradient(180deg, rgba(0,113,227,.08), transparent 70%);
+      background:linear-gradient(180deg, rgba(0,113,227,.08), transparent 70%);
     }
-
     .logo{
       width:40px; height:40px;
-      border-radius: 14px;
+      border-radius:14px;
       background:
         radial-gradient(circle at 30% 30%, rgba(255,255,255,.8), rgba(255,255,255,.25) 45%, transparent 60%),
         linear-gradient(135deg, var(--blue), var(--blue2));
-      box-shadow: 0 10px 24px rgba(0,113,227,.18);
+      box-shadow:0 10px 24px rgba(0,113,227,.18);
       display:grid;
       place-items:center;
       color:#fff;
-      font-weight: 800;
+    }
+    h1{ margin:0; font-size:18px; line-height:1.2; letter-spacing:.2px; }
+    .sub{ margin:4px 0 0; color:var(--muted); font-size:12.5px; line-height:1.35; }
+
+    .content{ padding:16px 18px 18px; display:grid; gap:14px; }
+    .panel{
+      border-radius:16px;
+      border:1px solid var(--stroke);
+      background:rgba(255,255,255,.55);
     }
 
-    h1{ margin:0; font-size: 18px; line-height:1.2; letter-spacing:.2px; }
-    .sub{ margin:4px 0 0; color: var(--muted); font-size: 12.5px; line-height:1.35; }
-
-    .content{ padding: 16px 18px 18px; }
-
-    .grid{
-      display:grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-top: 8px;
+    /* 入力 */
+    .inputs{ display:grid; gap:8px; }
+    .field{ display:flex; align-items:center; gap:8px; padding:10px 12px; }
+    .field label{ width:2.6em; font-size:13px; font-weight:600; color:var(--muted); }
+    .colon{ font-weight:700; color:var(--muted); }
+    select{
+      appearance:none;
+      -webkit-appearance:none;
+      padding:8px 28px 8px 12px;
+      border-radius:12px;
+      border:1px solid rgba(0,0,0,.12);
+      background:rgba(255,255,255,.85) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23777' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+      font-size:20px;
+      font-weight:700;
+      font-variant-numeric:tabular-nums;
+      cursor:pointer;
     }
-
-    .field{
-      padding: 12px;
-      border-radius: 16px;
-      border: 1px solid rgba(0,0,0,.10);
-      background: rgba(255,255,255,.55);
-    }
-
-    .label{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:8px;
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-    .badge{
-      font-size: 11px;
-      color: rgba(0,0,0,.55);
-      padding: 3px 8px;
-      border-radius: 999px;
-      border: 1px solid rgba(0,0,0,.10);
-      background: rgba(0,0,0,.03);
-    }
-
-    input[type="time"]{
-      width:100%;
-      padding: 12px 12px;
-      border-radius: 14px;
-      border: 1px solid rgba(0,0,0,.12);
-      background: rgba(255,255,255,.75);
-      color: var(--text);
-      font-size: 16px;
-      outline:none;
-      transition: box-shadow .15s ease, border-color .15s ease;
-    }
-    input[type="time"]:focus{
-      border-color: rgba(0,113,227,.55);
-      box-shadow: 0 0 0 4px rgba(0,113,227,.16);
-      background: rgba(255,255,255,.92);
-    }
-
-    .actions{
-      display:flex;
-      gap:10px;
-      margin-top: 12px;
-    }
-
-    button{
-      border: 1px solid rgba(0,0,0,.12);
-      background: rgba(0,0,0,.03);
-      color: rgba(0,0,0,.84);
-      padding: 12px 14px;
-      border-radius: 14px;
-      font-size: 14px;
-      cursor: pointer;
-      transition: transform .06s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
-      user-select:none;
-    }
-    button:active{ transform: translateY(1px); }
-    button:hover{
-      background: rgba(0,0,0,.05);
-      border-color: rgba(0,0,0,.16);
-    }
-
-    .primary{
-      flex:1;
-      border: 0;
+    .nowBtn{
+      margin-left:auto;
+      padding:9px 18px;
+      border:0;
+      border-radius:12px;
       color:#fff;
-      background: linear-gradient(180deg, var(--blue), #0066cc);
-      box-shadow: 0 10px 22px rgba(0,113,227,.20);
-      font-weight: 700;
+      font-weight:700;
+      background:linear-gradient(180deg, var(--blue), #0066cc);
+      box-shadow:0 8px 18px rgba(0,113,227,.20);
     }
-    .primary:hover{ filter: brightness(1.03); }
+    .nowBtn:active, .hero:active:not(:disabled){ transform:translateY(1px); }
 
-    .ghost{ width: 160px; white-space:nowrap; }
-
-    .result{
-      margin-top: 14px;
-      border-radius: 16px;
-      border: 1px solid rgba(0,0,0,.10);
-      background: rgba(255,255,255,.65);
-      padding: 14px;
-    }
-
-    .resultTop{
-      display:flex;
-      align-items:flex-start;
-      justify-content:space-between;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-
-    .resultTitle{ font-weight: 800; letter-spacing: .2px; }
-    .hint{
-      color: var(--muted);
-      font-size: 12.5px;
-      margin-top: 4px;
-      line-height: 1.45;
-    }
-
-    /* big main time */
-    .mainTime{
-      margin-top: 10px;
-      padding: 14px 14px;
-      border-radius: 16px;
-      border: 1px solid rgba(0,0,0,.08);
-      background: rgba(255,255,255,.72);
-      display:flex;
-      align-items:baseline;
-      justify-content:space-between;
-      gap: 12px;
-    }
-    .mainLabel{ color: var(--muted); font-size: 12.5px; }
-    .mainValue{
-      font-size: 40px;
-      font-weight: 900;
-      letter-spacing: .2px;
-      line-height: 1;
-    }
-
-    .kv{ display:grid; gap: 8px; margin-top: 12px; }
-
-    .rowkv{
-      display:flex;
-      align-items:baseline;
-      justify-content:space-between;
-      gap:10px;
-      padding: 10px 12px;
-      border-radius: 14px;
-      background: rgba(0,0,0,.03);
-      border: 1px solid rgba(0,0,0,.06);
-    }
-    .k{ color: var(--muted); font-size: 12.5px; }
-    .v{ font-weight: 700; }
-
-    .rules{
-      margin-top: 12px;
-      color: var(--muted);
-      font-size: 12.5px;
-      line-height: 1.6;
-      padding: 12px 12px;
-      border-radius: 16px;
-      border: 1px solid rgba(0,0,0,.08);
-      background: rgba(255,255,255,.55);
-    }
-
-    .timeSelect{
+    /* 結果 */
+    .result{ padding:14px; display:grid; gap:12px; }
+    .hero{
+      display:block;
       width:100%;
-      padding: 12px 12px;
-      border-radius: 14px;
-      border: 1px solid rgba(0,0,0,.12);
-      background: rgba(255,255,255,.75);
-      color: var(--text);
-      font-size: 16px;
-      outline:none;
-      transition: box-shadow .15s ease, border-color .15s ease;
-      appearance: none;
-      -webkit-appearance: none;
+      text-align:left;
+      padding:14px;
+      border-radius:14px;
+      border:1px solid rgba(0,0,0,.08);
+      background:rgba(255,255,255,.8);
+      transition:border-color .15s ease;
     }
-    .timeSelect:focus{
-      border-color: rgba(0,113,227,.55);
-      box-shadow: 0 0 0 4px rgba(0,113,227,.16);
-      background: rgba(255,255,255,.92);
+    .hero:hover:not(:disabled){ border-color:rgba(0,113,227,.35); }
+    .hero:disabled{ cursor:default; }
+    .hero.flash{ animation:flash .8s ease-out; }
+    @keyframes flash{
+      from{ box-shadow:0 0 0 6px rgba(26,127,55,.22); border-color:rgba(26,127,55,.55); }
+      to{ box-shadow:0 0 0 0 rgba(26,127,55,0); }
     }
+    .heroTop{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:24px; }
+    .heroLabel{ font-size:12.5px; color:var(--muted); }
+    .mainValue{ display:block; margin-top:4px; font-size:56px; font-weight:800; line-height:1.05; letter-spacing:.5px; }
+    .copyState{ font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; }
+    .copyState:empty{ display:none; }
+    .copyState.done{ color:var(--green); background:rgba(26,127,55,.10); }
+    .copyState.tap{ color:var(--blue); background:rgba(0,113,227,.10); }
+    .detail{ margin:0; font-size:13px; color:var(--muted); }
+    .result.warn .mainValue{ color:var(--muted); }
+    .result.warn .detail{ color:#b25000; font-weight:600; }
 
-    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+    .timeline{
+      position:relative;
+      height:12px;
+      border-radius:999px;
+      overflow:hidden;
+      background:linear-gradient(90deg, var(--blue), var(--blue2));
+    }
+    .timeline .brk{
+      position:absolute;
+      top:0; bottom:0;
+      background:repeating-linear-gradient(135deg, #c3c8d0 0 4px, #e2e5ea 4px 8px);
+    }
+    .tlEnds{ display:flex; justify-content:space-between; margin-top:6px; font-size:12px; color:var(--muted); }
+    .breaks{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); }
+    .chip{ padding:2px 9px; border-radius:999px; border:1px solid rgba(0,0,0,.06); background:rgba(0,0,0,.04); }
 
-    @media (max-width: 520px){
-      .grid{ grid-template-columns: 1fr; }
-      .ghost{ width: 100%; }
-      .actions{ flex-direction: column; }
-      .mainValue{ font-size: 36px; }
+    /* 履歴 */
+    .sectionTitle{ margin:0 0 8px; font-size:12.5px; font-weight:600; color:var(--muted); }
+    .historyList{ list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+    .hItem{ display:flex; overflow:hidden; border-radius:12px; }
+    .hItem.active{ border-color:rgba(0,113,227,.45); background:rgba(0,113,227,.06); }
+    .hItem button{ border:0; background:none; }
+    .hItem button:hover{ background:rgba(0,0,0,.03); }
+    .hItem button:focus-visible{ box-shadow:inset 0 0 0 2px var(--blue); }
+    .hPick{
+      flex:1;
+      display:grid;
+      grid-template-columns:5.2em 1fr auto;
+      align-items:baseline;
+      gap:10px;
+      padding:10px 12px;
+      text-align:left;
+    }
+    .hDate{ font-size:12px; color:var(--muted); }
+    .hValue{ font-weight:800; }
+    .hDel{ width:44px; font-size:18px; color:var(--muted); }
+    .hDel:hover{ color:#c62828; }
+
+    .rules{ padding:10px 12px; font-size:12.5px; line-height:1.6; color:var(--muted); }
+    .rules summary{ cursor:pointer; font-weight:600; }
+    .rules p{ margin:6px 0 0; }
+
+    .toast{
+      position:fixed;
+      left:50%;
+      bottom:calc(24px + env(safe-area-inset-bottom));
+      transform:translate(-50%, 12px);
+      padding:10px 18px;
+      border-radius:999px;
+      background:rgba(0,0,0,.82);
+      color:#fff;
+      font-size:14px;
+      font-weight:600;
+      white-space:nowrap;
+      opacity:0;
+      pointer-events:none;
+      transition:opacity .2s ease, transform .2s ease;
+    }
+    .toast.show{ opacity:1; transform:translate(-50%, 0); }
+
+    @media (prefers-reduced-motion: reduce){
+      *{ transition:none !important; animation:none !important; }
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="card">
-      <div class="header">
-        <div class="logo">⏱</div>
-        <div>
-          <h1>ピピっと！稼働時間計算</h1>
-          <div class="sub">休憩を自動控除して、15分単位に丸めます</div>
+  <main class="card">
+    <header class="header">
+      <div class="logo" aria-hidden="true">⏱</div>
+      <div>
+        <h1>ピピっと！稼働時間計算</h1>
+        <p class="sub">休憩を自動控除して、15分単位に丸めます</p>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="inputs">
+        <div class="field panel">
+          <label for="startH">開始</label>
+          <select id="startH" aria-label="開始（時）"></select>
+          <span class="colon">:</span>
+          <select id="startM" aria-label="開始（分）"></select>
+        </div>
+        <div class="field panel">
+          <label for="endH">終了</label>
+          <select id="endH" aria-label="終了（時）"></select>
+          <span class="colon">:</span>
+          <select id="endM" aria-label="終了（分）"></select>
+          <button id="now" class="nowBtn" type="button" title="終了を現在時刻にする">今</button>
         </div>
       </div>
 
-      <div class="content">
-        <div class="grid">
-          <div class="field">
-            <div class="label">
-              <span>開始</span>
-              <span class="badge">Start</span>
-            </div>
-            <select id="start" class="timeSelect"></select>
-          </div>
-
-          <div class="field">
-            <div class="label">
-              <span>終了</span>
-              <span class="badge">End</span>
-            </div>
-            <select id="end" class="timeSelect"></select>
-          </div>
+      <section id="result" class="result panel">
+        <button id="copyBtn" class="hero" type="button" title="タップでコピー">
+          <span class="heroTop">
+            <span class="heroLabel">稼働</span>
+            <span id="copyState" class="copyState"></span>
+          </span>
+          <span id="mainValue" class="mainValue num"></span>
+        </button>
+        <p id="detail" class="detail num"></p>
+        <div id="timelineWrap">
+          <div id="timeline" class="timeline"></div>
+          <div class="tlEnds num"><span id="tlStart"></span><span id="tlEnd"></span></div>
         </div>
+        <div id="breaks" class="breaks num"></div>
+      </section>
 
-        <div class="actions">
-          <button id="calc" class="primary">計算する</button>
-          <button id="nowEnd" type="button" class="ghost">終了 現在時刻</button>
-        </div>
+      <section id="history" hidden>
+        <h2 class="sectionTitle">履歴</h2>
+        <ul id="historyList" class="historyList"></ul>
+      </section>
 
-        <div class="result" id="result">
-          <div class="resultTop">
-            <div>
-              <div class="resultTitle">結果</div>
-              <div class="hint">入力するとここに表示されます</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="rules">
-          <div><b>休憩</b>：12:00–13:00 / 18:00–18:30 / 21:30–22:00 / 04:30–05:00 / 01:00–01:30</div>
-          <div><b>丸め</b>：15分単位、端数が <span class="mono">5</span> 分以上なら繰上げ（例：19→15、20→30）</div>
-        </div>
-      </div>
+      <details class="rules panel">
+        <summary>計算ルール</summary>
+        <p><b>休憩</b>：<span id="ruleBreaks"></span></p>
+        <p><b>丸め</b>：<span id="ruleRound"></span></p>
+        <p><b>日付またぎ</b>：終了が開始より前なら翌日として計算</p>
+      </details>
     </div>
-  </div>
+  </main>
+
+  <div id="toast" class="toast" role="status"></div>
 
   <script>
-    function toMin(hhmm) {
-      const [h, m] = hhmm.split(":").map(Number);
-      return h * 60 + m;
-    }
+    // ===== 設定 =====
+    const BREAKS = [ // 1日の休憩（時刻順）
+      ["01:00", "01:30"],
+      ["04:30", "05:00"],
+      ["12:00", "13:00"],
+      ["18:00", "18:30"],
+      ["21:30", "22:00"],
+    ];
+    const ROUND_UNIT = 15;     // 丸めの単位（分）
+    const ROUND_UP_FROM = 5;   // 端数がこの分数以上なら繰り上げ
+    const DEFAULT_START = "09:00";
+    const HISTORY_KEY = "pipitto.history";
+    const HISTORY_MAX = 10;
+    const MERGE_MS = 10000;    // 続けて操作したときは、この間隔内なら同じ履歴を更新する
 
-    function overlap(a1, a2, b1, b2) {
-      const s = Math.max(a1, b1);
-      const e = Math.min(a2, b2);
-      return Math.max(0, e - s);
-    }
+    // ===== 時刻 =====
+    const DAY = 1440;
+    const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const pad2 = n => String(n).padStart(2, "0");
+    const toMin = s => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
+    const clock = min => `${pad2(Math.floor(min / 60) % 24)}:${pad2(min % 60)}`;
+    const clockLabel = min => (min >= DAY ? "翌" : "") + clock(min);
+    const dur = min => `${Math.floor(min / 60)}:${pad2(min % 60)}`;
+    const nowHHMM = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+    const startOfDay = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 
-    function pad2(n){ return String(n).padStart(2,"0"); }
+    // ===== 計算 =====
+    const BREAK_MINS = BREAKS.map(([s, e]) => [toMin(s), toMin(e)]);
 
-function fillTimeSelect(id, stepMin = 1) {
-  const el = document.getElementById(id);
-  el.innerHTML = "";
-  for (let t = 0; t < 24*60; t += stepMin) {
-    const h = pad2(Math.floor(t/60));
-    const m = pad2(t%60);
-    const opt = document.createElement("option");
-    opt.value = `${h}:${m}`;
-    opt.textContent = `${h}:${m}`;
-    el.appendChild(opt);
-  }
-}
+    // 開始と終了が同じなら null。終了が開始より前なら翌日扱い。
+    function compute(startStr, endStr) {
+      const start = toMin(startStr);
+      let end = toMin(endStr);
+      if (end === start) return null;
+      if (end < start) end += DAY;
 
-// ここで初期化（scriptの末尾、calc()を呼ぶ前）
-fillTimeSelect("start", 1); // 1分刻み
-fillTimeSelect("end", 1);
-
-document.getElementById("start").value = "09:00";
-document.getElementById("end").value = "18:00";
-
-
-    function buildBreaks(days) {
-      const breaksInDay = [
-        [12*60, 13*60],
-        [18*60, 18*60+30],
-        [21*60+30, 22*60],
-        [4*60+30, 5*60],
-        [1*60, 1*60+30],
-      ];
-      const out = [];
-      for (let d = 0; d <= days; d++) {
-        const base = d * 1440;
-        for (const [s,e] of breaksInDay) out.push([base + s, base + e]);
+      const breaks = [];
+      for (const base of [0, DAY]) {
+        for (const [bs, be] of BREAK_MINS) {
+          const s = Math.max(start, base + bs);
+          const e = Math.min(end, base + be);
+          if (e > s) breaks.push({ s, e });
+        }
       }
-      return out;
+      const breakMins = breaks.reduce((t, b) => t + b.e - b.s, 0);
+      const raw = end - start - breakMins;
+      const r = raw % ROUND_UNIT;
+      const rounded = raw - r + (r >= ROUND_UP_FROM ? ROUND_UNIT : 0);
+      return { start, end, breaks, breakMins, raw, rounded };
     }
 
-    function roundToQuarterWith5(mins) {
-      if (mins <= 0) return 0;
-      const r = mins % 15;
-      return mins - r + (r >= 5 ? 15 : 0);
+    // ===== 画面 =====
+    const $ = id => document.getElementById(id);
+    const make = (tag, cls, text) => {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text != null) el.textContent = text;
+      return el;
+    };
+    const getTime = p => `${$(p + "H").value}:${$(p + "M").value}`;
+    const setTime = (p, hhmm) => { const [h, m] = hhmm.split(":"); $(p + "H").value = h; $(p + "M").value = m; };
+
+    let endIsNow = false; // 終了が「今」由来なら、タブに戻ったときに現在時刻へ更新する
+    let copyText = "";
+    let copySeq = 0;
+    let session = null;   // 続けて操作中の履歴 { id, at }
+
+    function update(kind) {
+      const start = getTime("start");
+      const end = getTime("end");
+      const r = compute(start, end);
+      renderResult(r);
+      if (r) {
+        if (kind) record(start, end, kind);
+        copyResult(false);
+      }
+      renderHistory();
     }
 
-    function fmtHM(mins) {
-      const h = Math.floor(mins / 60);
-      const m = mins % 60;
-      return `${h}時間${String(m).padStart(2,"0")}分`;
-    }
+    function renderResult(r) {
+      $("result").classList.toggle("warn", !r);
+      $("copyBtn").disabled = !r;
+      $("timelineWrap").hidden = !r;
+      $("breaks").hidden = !r;
+      setCopyState("");
 
-    // ★ big display "8:00" (not "8時間00分")
-    function fmtHColonMM(mins) {
-      const h = Math.floor(mins / 60);
-      const m = mins % 60;
-      return `${h}:${String(m).padStart(2,"0")}`;
-    }
-
-    function renderResult({ startStr, endStr, daySpan, breakMins, rawWork, rounded }) {
-      const main = fmtHColonMM(rounded);
-
-      const html = `
-        <div class="resultTop">
-          <div>
-            <div class="resultTitle">結果</div>
-            <div class="hint">
-              入力：<span class="mono">${startStr}</span> 〜 <span class="mono">${endStr}</span>
-              ${daySpan ? "（翌日扱い）" : ""}
-            </div>
-          </div>
-        </div>
-
-        <div class="mainTime">
-          <div class="mainLabel">稼働（15分刻み）</div>
-          <div class="mainValue">${main}</div>
-        </div>
-
-        <div class="kv">
-          <div class="rowkv">
-            <div class="k">休憩控除</div>
-            <div class="v">${breakMins} 分</div>
-          </div>
-
-          <div class="rowkv">
-            <div class="k">稼働（丸め前）</div>
-            <div class="v">${rawWork} 分（${fmtHM(rawWork)}）</div>
-          </div>
-        </div>
-      `;
-
-      document.getElementById("result").innerHTML = html;
-    }
-
-    function calc() {
-      const startStr = document.getElementById("start").value;
-      const endStr = document.getElementById("end").value;
-
-      if (!startStr || !endStr) {
-        document.getElementById("result").innerHTML = `
-          <div class="resultTop">
-            <div>
-              <div class="resultTitle">結果</div>
-              <div class="hint">開始と終了を入力してください。</div>
-            </div>
-          </div>
-        `;
+      if (!r) {
+        copyText = "";
+        $("mainValue").textContent = "0:00";
+        $("detail").textContent = "開始と終了が同じ時刻です";
         return;
       }
 
-      let start = toMin(startStr);
-      let end = toMin(endStr);
+      copyText = dur(r.rounded);
+      $("mainValue").textContent = copyText;
+      const diff = r.rounded - r.raw;
+      $("detail").textContent = `実働 ${dur(r.raw)} → ${ROUND_UNIT}分丸め `
+        + (diff === 0 ? "端数なし" : `${diff > 0 ? "+" : "−"}${Math.abs(diff)}分`);
 
-      let daySpan = 0;
-      if (end <= start) { end += 1440; daySpan = 1; }
+      const span = r.end - r.start;
+      $("timeline").replaceChildren(...r.breaks.map(b => {
+        const seg = make("span", "brk");
+        seg.style.left = `${(b.s - r.start) / span * 100}%`;
+        seg.style.width = `${(b.e - b.s) / span * 100}%`;
+        seg.title = `休憩 ${clockLabel(b.s)}–${clock(b.e)}`;
+        return seg;
+      }));
+      $("tlStart").textContent = clock(r.start);
+      $("tlEnd").textContent = clockLabel(r.end);
 
-      const totalSpan = end - start;
-      const daysCovered = Math.floor(end / 1440);
-
-      const breaks = buildBreaks(daysCovered);
-
-      let breakMins = 0;
-      for (const [bs, be] of breaks) breakMins += overlap(start, end, bs, be);
-
-      const rawWork = Math.max(0, totalSpan - breakMins);
-      const rounded = roundToQuarterWith5(rawWork);
-
-      renderResult({ startStr, endStr, daySpan, breakMins, rawWork, rounded });
+      $("breaks").replaceChildren(
+        make("span", null, r.breakMins ? `休憩 −${r.breakMins}分` : "休憩なし"),
+        ...r.breaks.map(b => make("span", "chip", `${clockLabel(b.s)}–${clock(b.e)}`)),
+      );
     }
 
-    document.getElementById("calc").addEventListener("click", calc);
+    // ===== コピー =====
+    function setCopyState(state) {
+      const el = $("copyState");
+      el.className = `copyState ${state}`;
+      el.textContent = { done: "✓ コピー済み", tap: "タップでコピー" }[state] || "";
+    }
 
-    document.getElementById("nowEnd").addEventListener("click", () => {
-      const e = document.getElementById("end");
-      const now = new Date();
-      e.value = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-      calc();
+    async function copyResult(explicit) {
+      if (!copyText) return;
+      const text = copyText;
+      const seq = ++copySeq;
+      let ok = true;
+      try { await navigator.clipboard.writeText(text); } catch { ok = false; }
+      if (seq !== copySeq || text !== copyText) return;
+
+      // ブラウザは操作なしのコピーを拒むことがある（ページを開いた直後など）。そのときはタップを促す。
+      setCopyState(ok ? "done" : "tap");
+      if (ok) {
+        toast(`${text} をコピーしました`);
+        const hero = $("copyBtn");
+        hero.classList.remove("flash");
+        void hero.offsetWidth;
+        hero.classList.add("flash");
+      } else if (explicit) {
+        toast("コピーできませんでした");
+      }
+    }
+
+    let toastTimer;
+    function toast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+    }
+
+    // ===== 履歴 =====
+    function loadHistory() {
+      try {
+        const list = JSON.parse(localStorage.getItem(HISTORY_KEY)) || [];
+        return list.filter(e => TIME_RE.test(e.start) && TIME_RE.test(e.end));
+      } catch {
+        return [];
+      }
+    }
+
+    function saveHistory(list) {
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch {}
+    }
+
+    // kind: "edit"（時刻を選んだ）/ "now"（開いた・「今」を押した）
+    function record(start, end, kind) {
+      const list = loadHistory();
+      const now = Date.now();
+      const top = list[0];
+      // 続けて操作している間は、途中の値で履歴を増やさない
+      const continuing = top && session && top.id === session.id && now - session.at < MERGE_MS;
+      // 同じ日に同じ開始で「今」を使った分は1件にまとめる
+      const sameDayNow = kind === "now" && top && top.kind === "now"
+        && top.start === start && startOfDay(top.at) === startOfDay(now);
+
+      const entry = (continuing || sameDayNow) ? list.shift() : { id: now };
+      Object.assign(entry, { start, end, kind, at: now });
+      const rest = list.filter(e => e.start !== start || e.end !== end);
+      saveHistory([entry, ...rest].slice(0, HISTORY_MAX));
+      session = { id: entry.id, at: now };
+    }
+
+    function dateLabel(at) {
+      const days = Math.round((startOfDay(Date.now()) - startOfDay(at)) / 86400000);
+      if (days === 0) return "今日";
+      if (days === 1) return "昨日";
+      const d = new Date(at);
+      return `${d.getMonth() + 1}/${d.getDate()}(${"日月火水木金土"[d.getDay()]})`;
+    }
+
+    function renderHistory() {
+      const list = loadHistory();
+      const start = getTime("start");
+      const end = getTime("end");
+      $("history").hidden = list.length === 0;
+
+      $("historyList").replaceChildren(...list.map(e => {
+        const r = compute(e.start, e.end);
+        const li = make("li", "hItem panel" + (e.start === start && e.end === end ? " active" : ""));
+
+        const pick = make("button", "hPick");
+        pick.type = "button";
+        pick.append(
+          make("span", "hDate", dateLabel(e.at)),
+          make("span", "num", `${e.start}–${r && r.end >= DAY ? "翌" : ""}${e.end}`),
+          make("span", "hValue num", r ? dur(r.rounded) : "0:00"),
+        );
+        pick.addEventListener("click", () => {
+          setTime("start", e.start);
+          setTime("end", e.end);
+          endIsNow = false;
+          session = null;
+          update(null);
+        });
+
+        const del = make("button", "hDel", "×");
+        del.type = "button";
+        del.setAttribute("aria-label", `${e.start}–${e.end} の履歴を削除`);
+        del.addEventListener("click", () => {
+          saveHistory(loadHistory().filter(x => x.id !== e.id));
+          renderHistory();
+        });
+
+        li.append(pick, del);
+        return li;
+      }));
+    }
+
+    // ===== 初期化 =====
+    for (const id of ["startH", "endH"]) for (let i = 0; i < 24; i++) $(id).add(new Option(pad2(i)));
+    for (const id of ["startM", "endM"]) for (let i = 0; i < 60; i++) $(id).add(new Option(pad2(i)));
+
+    $("ruleBreaks").textContent = BREAKS.map(([s, e]) => `${s}–${e}`).join(" / ");
+    $("ruleRound").textContent = `${ROUND_UNIT}分単位。端数が${ROUND_UP_FROM}分以上なら繰り上げ`
+      + `（例：${ROUND_UNIT + ROUND_UP_FROM - 1}分→${ROUND_UNIT}分、${ROUND_UNIT + ROUND_UP_FROM}分→${ROUND_UNIT * 2}分）`;
+
+    for (const id of ["startH", "startM"]) $(id).addEventListener("change", () => update("edit"));
+    for (const id of ["endH", "endM"]) {
+      $(id).addEventListener("change", () => { endIsNow = false; update("edit"); });
+    }
+    $("now").addEventListener("click", () => {
+      setTime("end", nowHHMM());
+      endIsNow = true;
+      update("now");
     });
+    $("copyBtn").addEventListener("click", () => copyResult(true));
 
-    calc();
+    // 開きっぱなしのタブに戻ったとき、終了が「今」のままなら現在時刻に合わせ直す
+    function refreshNow() {
+      if (document.visibilityState !== "visible" || !endIsNow) return;
+      const now = nowHHMM();
+      if (now === getTime("end")) return;
+      setTime("end", now);
+      update("now");
+    }
+    document.addEventListener("visibilitychange", refreshNow);
+    window.addEventListener("focus", refreshNow);
+
+    setTime("start", loadHistory()[0]?.start ?? DEFAULT_START);
+    setTime("end", nowHHMM());
+    endIsNow = true;
+    update("now");
   </script>
   <!-- Cloudflare Web Analytics -->
     <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9eb34df69436440084841b77ee7ecc10"}'></script>
