@@ -3,17 +3,37 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#16142b" />
   <title>ピピっと！稼働時間計算</title>
   <style>
+    /* 型付きカスタムプロパティ：角度・整数として登録すると transition で補間できる */
+    @property --a0  { syntax:"<angle>";   inherits:true; initial-value:0deg; }
+    @property --len { syntax:"<angle>";   inherits:true; initial-value:0deg; }
+    @property --t   { syntax:"<integer>"; inherits:true; initial-value:0; }
+    @property --hh  { syntax:"<integer>"; inherits:true; initial-value:0; }
+    @property --mm  { syntax:"<integer>"; inherits:true; initial-value:0; }
+
     :root{
-      --bg1:#eef0f4;
-      --bg2:#e7eaf0;
-      --stroke:rgba(0,0,0,.10);
-      --text:rgba(0,0,0,.86);
-      --muted:rgba(0,0,0,.56);
-      --blue:#0071e3;
-      --blue2:#4aa3ff;
-      --green:#1a7f37;
+      color-scheme:dark;
+      interpolate-size:allow-keywords;
+      --bg:    oklch(0.16 0.03 275);
+      --glass: oklch(0.24 0.03 275 / .55);
+      --line:  oklch(1 0 0 / .10);
+      --text:  oklch(0.97 0.01 275);
+      --muted: oklch(0.74 0.03 275);
+      --c1:    oklch(0.84 0.14 195);   /* 開始・稼働のグラデ始点 */
+      --c2:    oklch(0.70 0.22 305);   /* 終了・稼働のグラデ終点 */
+      --amber: oklch(0.82 0.15 75);
+      --green: oklch(0.80 0.17 150);
+      /* 空の色（昼夜） */
+      --night:    oklch(0.32 0.07 275);
+      --twilight: oklch(0.68 0.14 45);
+      --day:      oklch(0.74 0.10 225);
+      --face-n:   oklch(0.08 0.04 275 / .5);
+      --face-d:   oklch(0.85 0.08 85 / .08);
+      --ease:  cubic-bezier(.2,.8,.2,1);
+      --size:  min(84vw, 380px);
+      --off:   180deg;   /* 文字盤の向き。180deg = 正午が真上（上半分が昼、下半分が夜） */
     }
 
     *{ box-sizing:border-box; }
@@ -24,167 +44,286 @@
       min-height:100svh;
       font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
       color:var(--text);
-      background:
-        radial-gradient(1200px 700px at 20% 0%, rgba(0,113,227,.10), transparent 55%),
-        radial-gradient(900px 600px at 90% 30%, rgba(74,163,255,.08), transparent 55%),
-        linear-gradient(180deg, var(--bg1), var(--bg2));
-      padding:28px 16px;
-      display:flex;
-      align-items:flex-start;
-      justify-content:center;
+      background:var(--bg);
+      padding:28px 14px 40px;
+      display:grid;
+      place-items:start center;
       -webkit-tap-highlight-color:transparent;
     }
-
-    button, select{ font:inherit; color:inherit; }
-    button{ cursor:pointer; }
-    button:focus-visible, select:focus-visible{
-      outline:none;
-      border-color:rgba(0,113,227,.55);
-      box-shadow:0 0 0 4px rgba(0,113,227,.16);
-    }
+    button{ font:inherit; color:inherit; cursor:pointer; }
+    button:focus-visible{ outline:2px solid var(--c1); outline-offset:3px; }
     .num{ font-variant-numeric:tabular-nums; }
 
-    .card{
-      width:100%;
-      max-width:560px;
-      border:1px solid var(--stroke);
-      background:linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.15));
-      border-radius:18px;
-      box-shadow:0 16px 44px rgba(0,0,0,.12);
-      overflow:hidden;
-      backdrop-filter:blur(8px);
-      -webkit-backdrop-filter:blur(8px);
-    }
-
-    .header{
-      padding:18px 18px 14px;
-      border-bottom:1px solid rgba(0,0,0,.08);
-      display:flex;
-      align-items:center;
-      gap:12px;
-      background:linear-gradient(180deg, rgba(0,113,227,.08), transparent 70%);
-    }
-    .logo{
-      width:40px; height:40px;
-      border-radius:14px;
+    /* ===== 背景：オーロラ＋グリッド（transform だけ動かす） ===== */
+    .aurora{ position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
+    .aurora i{ position:absolute; width:70vmax; aspect-ratio:1; border-radius:50%; opacity:.5;
+      animation:drift 28s ease-in-out infinite alternate; }
+    .aurora i:nth-child(1){ left:-25vmax; top:-30vmax; background:radial-gradient(closest-side, oklch(0.55 0.22 300), transparent); }
+    .aurora i:nth-child(2){ right:-30vmax; top:0; background:radial-gradient(closest-side, oklch(0.62 0.16 200), transparent); animation-duration:34s; animation-delay:-10s; }
+    .aurora i:nth-child(3){ left:5vmax; bottom:-45vmax; background:radial-gradient(closest-side, oklch(0.5 0.2 340), transparent); animation-duration:40s; animation-delay:-20s; }
+    .aurora::after{ content:""; position:absolute; inset:0;
       background:
-        radial-gradient(circle at 30% 30%, rgba(255,255,255,.8), rgba(255,255,255,.25) 45%, transparent 60%),
-        linear-gradient(135deg, var(--blue), var(--blue2));
-      box-shadow:0 10px 24px rgba(0,113,227,.18);
+        linear-gradient(oklch(1 0 0 / .045) 1px, transparent 1px) 0 0 / 32px 32px,
+        linear-gradient(90deg, oklch(1 0 0 / .045) 1px, transparent 1px) 0 0 / 32px 32px;
+      mask:radial-gradient(ellipse at 50% 30%, #000, transparent 75%); }
+    @keyframes drift{ to{ transform:translate(10vmax, 8vmax) rotate(50deg) scale(1.15); } }
+
+    .card{
+      width:min(100%, 480px);
       display:grid;
-      place-items:center;
-      color:#fff;
+      gap:14px;
+      padding:18px;
+      border-radius:30px;
+      background:var(--glass);
+      border:1px solid var(--line);
+      backdrop-filter:blur(24px) saturate(1.4);
+      -webkit-backdrop-filter:blur(24px) saturate(1.4);
+      box-shadow:0 30px 80px oklch(0 0 0 / .45), inset 0 1px 0 oklch(1 0 0 / .08);
+      transition:opacity .6s var(--ease), translate .6s var(--ease);
+      @starting-style{ opacity:0; translate:0 14px; }
     }
-    h1{ margin:0; font-size:18px; line-height:1.2; letter-spacing:.2px; }
-    .sub{ margin:4px 0 0; color:var(--muted); font-size:12.5px; line-height:1.35; }
+    @supports (corner-shape: squircle){
+      .card{ corner-shape:squircle; border-radius:52px; }
+      .panel, .drum{ corner-shape:squircle; border-radius:26px; }
+    }
+    .panel{ border-radius:16px; border:1px solid var(--line); background:oklch(1 0 0 / .04); }
 
-    .content{ padding:16px 18px 18px; display:grid; gap:14px; }
-    .panel{
-      border-radius:16px;
-      border:1px solid var(--stroke);
-      background:rgba(255,255,255,.55);
+    .header{ display:flex; align-items:center; gap:12px; }
+    .logo{ width:40px; height:40px; flex:none; border-radius:13px; display:grid; place-items:center; font-size:20px;
+      background:conic-gradient(from 200deg, var(--c1), var(--c2), var(--c1));
+      box-shadow:0 8px 24px oklch(0.7 0.2 290 / .4); }
+    h1{ margin:0; font-size:17px; line-height:1.2; letter-spacing:.02em; }
+    .sub{ margin:3px 0 0; font-size:12px; color:var(--muted); }
+    .iconBtn{ margin-left:auto; flex:none; width:38px; height:38px; border-radius:12px; font-size:16px;
+      border:1px solid var(--line); background:oklch(1 0 0 / .05); }
+
+    /* ===== ダイヤル ===== */
+    .dial{ position:relative; width:var(--size); aspect-ratio:1; margin:6px auto 0;
+      transition:--a0 .6s var(--ease), --len .6s var(--ease); }
+    .dial.dragging{ transition:none; }
+    .dial::before{ content:""; position:absolute; inset:-8%; border-radius:50%;
+      background:radial-gradient(closest-side, oklch(0.7 0.2 290 / .16), transparent); }
+
+    /* 円をリング状にくり抜く共通マスク。--in（外側からの距離）と --th（太さ）で位置を決める */
+    .ring{ position:absolute; inset:var(--in, 0px); border-radius:50%;
+      --ringmask:radial-gradient(closest-side, #0000 calc(100% - var(--th) - .5px), #000 calc(100% - var(--th)), #000 calc(100% - .5px), #0000 100%);
+      mask:var(--ringmask); }
+    /* 外周：空の色で昼夜を表す（稼働の弧に隠れない別レーン） */
+    .sky{ --th:8px;
+      background:conic-gradient(from var(--off),
+        var(--night) 0 67.5deg, var(--twilight) 90deg, var(--day) 112.5deg 247.5deg,
+        var(--twilight) 270deg, var(--night) 292.5deg); }
+    .track, .work, .cut{ --in:11px; --th:26px; }
+    .track{ background:oklch(1 0 0 / .07); }
+    .ticks{ --in:42px; --th:7px;
+      background:
+        repeating-conic-gradient(from -.6deg, oklch(1 0 0 / .5) 0 1.2deg, #0000 1.2deg 15deg),
+        repeating-conic-gradient(from -.2deg, oklch(1 0 0 / .16) 0 .4deg, #0000 .4deg 3.75deg); }
+    /* 文字盤の内側：昼は暖色、夜は暗く＋星 */
+    .face{ position:absolute; inset:37px; border-radius:50%;
+      background:conic-gradient(from var(--off),
+        var(--face-n) 0 67.5deg, var(--face-d) 112.5deg 247.5deg, var(--face-n) 292.5deg); }
+    .stars{ position:absolute; inset:37px; border-radius:50%; pointer-events:none;
+      rotate:calc(var(--off) - 180deg);
+      background:
+        radial-gradient(circle at 93.3% 57.6%, #fff 0 .9px, #0000 1.5px),
+        radial-gradient(circle at 91.5% 72%,   #fff 0 .6px, #0000 1.2px),
+        radial-gradient(circle at 82% 74.1%,   #fff 0 1px,  #0000 1.6px),
+        radial-gradient(circle at 73.3% 90.3%, #fff 0 .7px, #0000 1.3px),
+        radial-gradient(circle at 60.4% 91.7%, #fff 0 .9px, #0000 1.5px),
+        radial-gradient(circle at 55.9% 97.7%, #fff 0 .6px, #0000 1.2px),
+        radial-gradient(circle at 39.1% 90.6%, #fff 0 1px,  #0000 1.6px),
+        radial-gradient(circle at 26.8% 90.3%, #fff 0 .7px, #0000 1.3px),
+        radial-gradient(circle at 12.1% 78.6%, #fff 0 .9px, #0000 1.5px),
+        radial-gradient(circle at 13.8% 69.2%, #fff 0 .6px, #0000 1.2px),
+        radial-gradient(circle at 6% 59.4%,    #fff 0 .8px, #0000 1.4px);
+      animation:twinkle 5s ease-in-out infinite alternate; }
+    @keyframes twinkle{ from{ opacity:.4; } to{ opacity:.95; } }
+
+    /* 稼働の弧：開始角と長さが <angle> 型なのでなめらかに伸び縮みする */
+    .glow{ position:absolute; inset:0; filter:drop-shadow(0 0 10px oklch(0.75 0.18 250 / .55)); }
+    .work{ background:conic-gradient(from calc(var(--a0) + var(--off)), var(--c1) 0deg, var(--c2) var(--len), #0000 0); }
+    /* 休憩：斜線 × 休憩の角度（JSで設定）× リング を mask-composite で交差 */
+    .cut{
+      background:repeating-linear-gradient(135deg, oklch(0.82 0.15 75 / .9) 0 2px, oklch(0.2 0.03 275) 2px 5px);
+      mask:var(--brk-mask, linear-gradient(#0000, #0000)), var(--ringmask);
+      mask-composite:intersect;
     }
 
-    /* 入力 */
-    .inputs{ display:grid; gap:8px; }
-    .field{ display:flex; align-items:center; gap:8px; padding:10px 12px; }
-    .field label{ width:2.6em; font-size:13px; font-weight:600; color:var(--muted); }
-    .colon{ font-weight:700; color:var(--muted); }
-    select{
-      appearance:none;
-      -webkit-appearance:none;
-      padding:8px 28px 8px 12px;
-      border-radius:12px;
-      border:1px solid rgba(0,0,0,.12);
-      background:rgba(255,255,255,.85) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23777' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;
-      font-size:20px;
-      font-weight:700;
-      font-variant-numeric:tabular-nums;
-      cursor:pointer;
-    }
-    .nowBtn{
-      margin-left:auto;
-      padding:9px 18px;
-      border:0;
-      border-radius:12px;
-      color:#fff;
-      font-weight:700;
-      background:linear-gradient(180deg, var(--blue), #0066cc);
-      box-shadow:0 8px 18px rgba(0,113,227,.20);
-    }
-    .nowBtn:active, .hero:active:not(:disabled){ transform:translateY(1px); }
+    .hours span{ position:absolute; left:50%; top:50%;
+      --r:calc(var(--size) / 2 - 57px);
+      --q:calc(var(--i) * 45deg + var(--off));
+      font:600 11px/1 ui-monospace, Consolas, monospace; color:var(--muted);
+      translate:-50% -50%;
+      transform:rotate(var(--q)) translateY(calc(var(--r) * -1)) rotate(calc(var(--q) * -1)); }
+    .hours .noon{ color:oklch(0.9 0.12 85); }
+    .hours .midnight{ color:oklch(0.85 0.06 260); }
 
-    /* 結果 */
-    .result{ padding:14px; display:grid; gap:12px; }
-    .hero{
-      display:block;
-      width:100%;
-      text-align:left;
-      padding:14px;
-      border-radius:14px;
-      border:1px solid rgba(0,0,0,.08);
-      background:rgba(255,255,255,.8);
-      transition:border-color .15s ease;
-    }
-    .hero:hover:not(:disabled){ border-color:rgba(0,113,227,.35); }
-    .hero:disabled{ cursor:default; }
-    .hero.flash{ animation:flash .8s ease-out; }
+    .orb{ position:absolute; left:50%; top:50%; pointer-events:none;
+      --r:calc(var(--size) / 2 - 4px);
+      --q:calc(var(--ta) + var(--off));
+      translate:-50% -50%;
+      transform:rotate(var(--q)) translateY(calc(var(--r) * -1)) rotate(calc(var(--q) * -1)); }
+    .sun{ --ta:180deg; width:16px; height:16px; border-radius:50%;
+      background:radial-gradient(circle at 40% 38%, oklch(0.99 0.03 95), oklch(0.86 0.16 85) 70%);
+      box-shadow:0 0 0 3px oklch(0.86 0.16 85 / .22), 0 0 18px oklch(0.86 0.16 85 / .75); }
+    .moon{ --ta:0deg; width:15px; height:15px; border-radius:50%;
+      box-shadow:inset -4px -2px 0 0 oklch(0.94 0.04 260);
+      filter:drop-shadow(0 0 5px oklch(0.85 0.06 260 / .8)); }
+
+    /* 現在時刻の針。先端は昼なら太陽色、夜なら月色 */
+    .needle{ position:absolute; left:50%; top:39px; bottom:50%; width:2px; margin-left:-1px; border-radius:2px;
+      transform-origin:50% 100%; rotate:calc(var(--now, 0deg) + var(--off));
+      background:linear-gradient(to top, #0000 40%, oklch(1 0 0 / .6)); }
+    .needle::before{ content:""; position:absolute; top:-3px; left:50%; width:8px; height:8px; margin-left:-4px; border-radius:50%;
+      background:oklch(0.93 0.14 90); box-shadow:0 0 10px oklch(0.9 0.15 85); }
+    .dial.night .needle::before{ background:oklch(0.93 0.04 260); box-shadow:0 0 10px oklch(0.85 0.06 260); }
+
+    /* 中央：結果。タップでコピー */
+    .center{ position:absolute; inset:74px; border-radius:50%; border:0; padding:0;
+      display:grid; place-content:center; justify-items:center; gap:6px; text-align:center;
+      background:radial-gradient(closest-side, oklch(0.2 0.03 275 / .94), oklch(0.2 0.03 275 / .55));
+      transition:box-shadow .2s; }
+    .center:hover:not(:disabled){ box-shadow:inset 0 0 0 1px oklch(1 0 0 / .18); }
+    .center:disabled{ cursor:default; }
+    .center.flash{ animation:flash .8s ease-out; }
     @keyframes flash{
-      from{ box-shadow:0 0 0 6px rgba(26,127,55,.22); border-color:rgba(26,127,55,.55); }
-      to{ box-shadow:0 0 0 0 rgba(26,127,55,0); }
+      from{ box-shadow:0 0 0 8px oklch(0.8 0.17 150 / .3), inset 0 0 0 2px oklch(0.8 0.17 150 / .8); }
+      to{ box-shadow:0 0 0 0 oklch(0.8 0.17 150 / 0), inset 0 0 0 2px oklch(0.8 0.17 150 / 0); }
     }
-    .heroTop{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:24px; }
-    .heroLabel{ font-size:12.5px; color:var(--muted); }
-    .mainValue{ display:block; margin-top:4px; font-size:56px; font-weight:800; line-height:1.05; letter-spacing:.5px; }
-    .copyState{ font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; }
-    .copyState:empty{ display:none; }
-    .copyState.done{ color:var(--green); background:rgba(26,127,55,.10); }
-    .copyState.tap{ color:var(--blue); background:rgba(0,113,227,.10); }
+    .c-label{ font-size:11.5px; color:var(--muted); letter-spacing:.08em; }
+    /* 数字のカウントアップ：整数1つ（分）だけを transition し、round()/mod() で 時:分 に分解 */
+    .big{
+      transition:--t .9s var(--ease);
+      --hh:round(down, var(--t) / 60, 1);
+      --mm:mod(var(--t), 60);
+      counter-reset:hh var(--hh) mm var(--mm);
+      font:800 clamp(40px, 13vw, 64px)/1 system-ui, sans-serif;
+      font-variant-numeric:tabular-nums;
+      letter-spacing:-.02em;
+    }
+    .big::after{
+      content:counter(hh) ":" counter(mm, decimal-leading-zero);
+      background:linear-gradient(100deg, var(--c1), var(--c2));
+      -webkit-background-clip:text; background-clip:text; color:transparent;
+    }
+    .dial.warn .big::after{ background:none; color:var(--muted); }
+    .dragging .big{ transition-duration:.2s; }
+    .copyState{ height:20px; display:inline-flex; align-items:center; padding:0 9px; border-radius:999px; font-size:11px; font-weight:700; }
+    .copyState:empty{ visibility:hidden; }
+    .copyState.done{ color:var(--green); background:oklch(0.8 0.17 150 / .14); }
+    .copyState.tap{ color:var(--c1); background:oklch(0.84 0.14 195 / .14); }
+
+    /* ノブ：腕ごと回転させ、文字だけ逆回転 */
+    .arm{ position:absolute; inset:11px; pointer-events:none; rotate:calc(var(--ang) + var(--off)); }
+    .arm.s{ --ang:var(--a0); --kc:var(--c1); }
+    .arm.e{ --ang:calc(var(--a0) + var(--len)); --kc:var(--c2); }
+    .knob{ pointer-events:auto; position:absolute; left:50%; top:13px; translate:-50% -50%;
+      width:38px; height:38px; padding:0; border:0; border-radius:50%; cursor:grab; touch-action:none;
+      display:grid; place-items:center; font:800 12px/1 ui-monospace, Consolas, monospace; color:oklch(0.2 0.03 275);
+      background:radial-gradient(circle at 35% 30%, #fff, color-mix(in oklch, var(--kc) 70%, #fff) 65%);
+      box-shadow:0 0 0 4px oklch(0.18 0.03 275 / .9), 0 0 22px var(--kc), 0 4px 10px oklch(0 0 0 / .5);
+      transition:scale .15s var(--ease); }
+    .knob:hover{ scale:1.08; }
+    .knob:active{ cursor:grabbing; scale:1.15; }
+    .knob:focus-visible{ outline:2px solid #fff; outline-offset:5px; }
+    .knob > span{ rotate:calc(-1 * (var(--ang) + var(--off))); }
+
+    .legend{ display:flex; flex-wrap:wrap; gap:6px 14px; justify-content:center; font-size:12px; color:var(--muted); }
+    .legend span{ display:flex; align-items:center; gap:6px; }
+    .sw{ width:18px; height:8px; border-radius:4px; }
+    .sw-work{ background:linear-gradient(90deg, var(--c1), var(--c2)); }
+    .sw-brk{ background:repeating-linear-gradient(135deg, var(--amber) 0 2px, oklch(0.2 0.03 275) 2px 4px); }
+    .sw-day{ background:var(--day); }
+    .sw-night{ background:var(--night); }
+    .sw-now{ width:8px; background:#fff; box-shadow:0 0 6px #fff; border-radius:50%; }
+
+    /* ===== ドラム ===== */
+    .pickers{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .picker{ --kc:var(--c1); padding:10px; }
+    .picker.e{ --kc:var(--c2); }
+    .p-head{ display:flex; align-items:center; gap:6px; min-height:28px; margin:0 2px 8px; }
+    .p-head .k{ display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; color:var(--muted); }
+    .p-head .k::before{ content:""; width:8px; height:8px; border-radius:50%; background:var(--kc); box-shadow:0 0 8px var(--kc); }
+    .nextDay{ padding:4px 7px; border-radius:999px; font-size:10.5px; font-weight:700; color:var(--amber); background:oklch(0.82 0.15 75 / .16); }
+    .nowBtn{ margin-left:auto; padding:6px 14px; border:0; border-radius:999px; font-size:13px; font-weight:700;
+      color:oklch(0.18 0.03 275); background:linear-gradient(135deg, var(--c1), var(--c2));
+      box-shadow:0 6px 16px oklch(0.7 0.2 290 / .35); }
+    .nowBtn:active{ translate:0 1px; }
+
+    .drum{ --item:38px; position:relative; height:calc(var(--item) * 5);
+      display:grid; grid-template-columns:1fr auto 1fr; align-items:center;
+      border-radius:14px; overflow:hidden; border:1px solid var(--line); background:oklch(0.1 0.02 275 / .55);
+      transition:border-color .2s, box-shadow .2s; }
+    /* 中央のレンズ */
+    .drum::before{ content:""; position:absolute; inset-inline:5px; top:50%; height:var(--item); translate:0 -50%; border-radius:10px;
+      background:color-mix(in oklch, var(--kc) 14%, oklch(1 0 0 / .04));
+      box-shadow:inset 0 0 0 1px color-mix(in oklch, var(--kc) 45%, transparent), 0 0 18px color-mix(in oklch, var(--kc) 18%, transparent); }
+    .drum:has(.wheel:focus-visible){ border-color:var(--kc); box-shadow:0 0 0 3px color-mix(in oklch, var(--kc) 28%, transparent); }
+    .colon{ position:relative; font:700 20px/1 system-ui; color:var(--muted); translate:0 -2px; }
+    .wheel{ position:relative; height:100%; overflow-y:auto; outline:none;
+      scroll-snap-type:y mandatory; overscroll-behavior:contain; scrollbar-width:none;
+      padding-block:calc(var(--item) * 2);
+      perspective:300px;
+      mask-image:linear-gradient(#0000, #000 30%, #000 70%, #0000); }
+    .wheel::-webkit-scrollbar{ display:none; }
+    .opt{ height:var(--item); display:grid; place-items:center; cursor:pointer; scroll-snap-align:center;
+      font:600 22px/1 system-ui; font-variant-numeric:tabular-nums; color:oklch(0.74 0.03 275 / .8);
+      container-type:scroll-state; }
+    .opt > span{ transition:color .15s; }
+    /* 3Dの回転は JS なし：各項目の見え方の進捗（view() タイムライン）で X 軸回転 */
+    @supports (animation-timeline: view()){
+      .opt{ animation:drum linear both; animation-timeline:view(); }
+    }
+    @keyframes drum{
+      0%  { transform:rotateX(-72deg) scale(.88); opacity:.15; }
+      50% { transform:none; opacity:1; }
+      100%{ transform:rotateX(72deg) scale(.88); opacity:.15; }
+    }
+    /* 選択中のハイライトも JS なし：スナップ中の項目を scroll-state クエリで判定 */
+    @container scroll-state(snapped: y){
+      .opt > span{ color:var(--text); font-weight:800; }
+    }
+    @supports not (container-type: scroll-state){
+      .opt[aria-selected="true"] > span{ color:var(--text); font-weight:800; }
+    }
+
+    /* ===== 結果の詳細 ===== */
+    .result{ padding:12px 14px 14px; display:grid; gap:10px; }
     .detail{ margin:0; font-size:13px; color:var(--muted); }
-    .result.warn .mainValue{ color:var(--muted); }
-    .result.warn .detail{ color:#b25000; font-weight:600; }
-
-    .timeline{
-      position:relative;
-      height:12px;
-      border-radius:999px;
-      overflow:hidden;
-      background:linear-gradient(90deg, var(--blue), var(--blue2));
-    }
-    .timeline .brk{
-      position:absolute;
-      top:0; bottom:0;
-      background:repeating-linear-gradient(135deg, #c3c8d0 0 4px, #e2e5ea 4px 8px);
-    }
-    .tlEnds{ display:flex; justify-content:space-between; margin-top:6px; font-size:12px; color:var(--muted); }
+    .result.warn .detail{ color:var(--amber); font-weight:600; }
+    .tl{ display:grid; gap:4px; }
+    .tl-bar{ position:relative; height:12px; border-radius:999px; overflow:hidden; background:oklch(1 0 0 / .07); }
+    .tl-bar i{ position:absolute; top:0; bottom:0; left:calc(var(--l, 0) * 100% / 1440); width:calc(var(--w, 0) * 100% / 1440); }
+    .tl-bar .w{ border-radius:999px; background:linear-gradient(90deg, var(--c1), var(--c2));
+      transition:left .6s var(--ease), width .6s var(--ease); }
+    .tl-bar .b{ background:repeating-linear-gradient(135deg, oklch(0.82 0.15 75 / .9) 0 2px, oklch(0.2 0.03 275) 2px 5px); }
+    .tl-bar .now{ width:2px; margin-left:-1px; background:#fff; box-shadow:0 0 6px #fff; }
+    .tl-sky{ height:5px; border-radius:999px;
+      background:linear-gradient(90deg, var(--night) 0 18.75%, var(--twilight) 25%, var(--day) 31.25% 68.75%, var(--twilight) 75%, var(--night) 81.25%); }
+    .tl-scale{ display:flex; justify-content:space-between; margin-top:2px; font:600 10.5px/1 ui-monospace, Consolas, monospace; color:var(--muted); }
     .breaks{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); }
-    .chip{ padding:2px 9px; border-radius:999px; border:1px solid rgba(0,0,0,.06); background:rgba(0,0,0,.04); }
+    .chip{ padding:2px 9px; border-radius:999px; border:1px solid var(--line); background:oklch(1 0 0 / .05); }
 
-    /* 履歴 */
+    /* ===== 履歴 ===== */
     .sectionTitle{ margin:0 0 8px; font-size:12.5px; font-weight:600; color:var(--muted); }
     .historyList{ list-style:none; margin:0; padding:0; display:grid; gap:6px; }
     .hItem{ display:flex; overflow:hidden; border-radius:12px; }
-    .hItem.active{ border-color:rgba(0,113,227,.45); background:rgba(0,113,227,.06); }
+    .hItem.active{ border-color:color-mix(in oklch, var(--c1) 55%, transparent); background:color-mix(in oklch, var(--c1) 8%, transparent); }
     .hItem button{ border:0; background:none; }
-    .hItem button:hover{ background:rgba(0,0,0,.03); }
-    .hItem button:focus-visible{ box-shadow:inset 0 0 0 2px var(--blue); }
-    .hPick{
-      flex:1;
-      display:grid;
-      grid-template-columns:5.2em 1fr auto;
-      align-items:baseline;
-      gap:10px;
-      padding:10px 12px;
-      text-align:left;
-    }
+    .hItem button:hover{ background:oklch(1 0 0 / .05); }
+    .hItem button:focus-visible{ outline:none; box-shadow:inset 0 0 0 2px var(--c1); }
+    .hPick{ flex:1; display:grid; grid-template-columns:5.2em 1fr auto; align-items:baseline; gap:10px; padding:10px 12px; text-align:left; }
     .hDate{ font-size:12px; color:var(--muted); }
     .hValue{ font-weight:800; }
     .hDel{ width:44px; font-size:18px; color:var(--muted); }
-    .hDel:hover{ color:#c62828; }
+    .hDel:hover{ color:oklch(0.7 0.2 25); }
 
     .rules{ padding:10px 12px; font-size:12.5px; line-height:1.6; color:var(--muted); }
     .rules summary{ cursor:pointer; font-weight:600; }
     .rules p{ margin:6px 0 0; }
+    .rules::details-content{ block-size:0; overflow:clip; transition:block-size .3s var(--ease), content-visibility .3s allow-discrete; }
+    .rules[open]::details-content{ block-size:auto; }
 
     .toast{
       position:fixed;
@@ -193,11 +332,12 @@
       transform:translate(-50%, 12px);
       padding:10px 18px;
       border-radius:999px;
-      background:rgba(0,0,0,.82);
-      color:#fff;
+      background:oklch(0.97 0.01 275 / .94);
+      color:oklch(0.2 0.03 275);
       font-size:14px;
       font-weight:600;
       white-space:nowrap;
+      box-shadow:0 10px 30px oklch(0 0 0 / .4);
       opacity:0;
       pointer-events:none;
       transition:opacity .2s ease, transform .2s ease;
@@ -210,6 +350,8 @@
   </style>
 </head>
 <body>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
   <main class="card">
     <header class="header">
       <div class="logo" aria-hidden="true">⏱</div>
@@ -217,53 +359,86 @@
         <h1>ピピっと！稼働時間計算</h1>
         <p class="sub">休憩を自動控除して、15分単位に丸めます</p>
       </div>
+      <button id="sound" class="iconBtn" type="button" aria-pressed="true" title="操作音">🔊</button>
     </header>
 
-    <div class="content">
-      <div class="inputs">
-        <div class="field panel">
-          <label for="startH">開始</label>
-          <select id="startH" aria-label="開始（時）"></select>
-          <span class="colon">:</span>
-          <select id="startM" aria-label="開始（分）"></select>
+    <div id="dial" class="dial">
+      <div class="ring sky"></div>
+      <div class="face"></div>
+      <div class="stars"></div>
+      <div class="ring track"></div>
+      <div class="ring ticks"></div>
+      <div class="glow"><div class="ring work"></div></div>
+      <div class="ring cut"></div>
+      <div class="hours" aria-hidden="true">
+        <span class="midnight" style="--i:0">0</span><span style="--i:1">3</span><span style="--i:2">6</span><span style="--i:3">9</span>
+        <span class="noon" style="--i:4">12</span><span style="--i:5">15</span><span style="--i:6">18</span><span style="--i:7">21</span>
+      </div>
+      <span class="orb sun" aria-hidden="true"></span>
+      <span class="orb moon" aria-hidden="true"></span>
+      <div class="needle" aria-hidden="true"></div>
+      <button id="copyBtn" class="center" type="button" title="タップでコピー">
+        <span class="c-label">稼働 · 15分丸め</span>
+        <span id="big" class="big" aria-hidden="true"></span>
+        <span id="copyState" class="copyState"></span>
+      </button>
+      <div class="arm s"><button id="kStart" class="knob" type="button" role="slider" aria-label="開始時刻" aria-valuemin="0" aria-valuemax="1439"><span>S</span></button></div>
+      <div class="arm e"><button id="kEnd" class="knob" type="button" role="slider" aria-label="終了時刻" aria-valuemin="0" aria-valuemax="1439"><span>E</span></button></div>
+    </div>
+
+    <div class="legend" aria-hidden="true">
+      <span><i class="sw sw-work"></i>稼働</span>
+      <span><i class="sw sw-brk"></i>休憩</span>
+      <span><i class="sw sw-day"></i>昼 6–18時</span>
+      <span><i class="sw sw-night"></i>夜</span>
+      <span><i class="sw sw-now"></i>現在</span>
+    </div>
+
+    <div class="pickers">
+      <section class="picker s panel" aria-label="開始">
+        <div class="p-head"><span class="k">開始</span></div>
+        <div class="drum">
+          <div id="startH" class="wheel" tabindex="0" role="listbox" aria-label="開始（時）"></div>
+          <span class="colon" aria-hidden="true">:</span>
+          <div id="startM" class="wheel" tabindex="0" role="listbox" aria-label="開始（分）"></div>
         </div>
-        <div class="field panel">
-          <label for="endH">終了</label>
-          <select id="endH" aria-label="終了（時）"></select>
-          <span class="colon">:</span>
-          <select id="endM" aria-label="終了（分）"></select>
+      </section>
+      <section class="picker e panel" aria-label="終了">
+        <div class="p-head">
+          <span class="k">終了</span>
+          <span id="nextDay" class="nextDay" hidden>翌日</span>
           <button id="now" class="nowBtn" type="button" title="終了を現在時刻にする">今</button>
         </div>
-      </div>
-
-      <section id="result" class="result panel">
-        <button id="copyBtn" class="hero" type="button" title="タップでコピー">
-          <span class="heroTop">
-            <span class="heroLabel">稼働</span>
-            <span id="copyState" class="copyState"></span>
-          </span>
-          <span id="mainValue" class="mainValue num"></span>
-        </button>
-        <p id="detail" class="detail num"></p>
-        <div id="timelineWrap">
-          <div id="timeline" class="timeline"></div>
-          <div class="tlEnds num"><span id="tlStart"></span><span id="tlEnd"></span></div>
+        <div class="drum">
+          <div id="endH" class="wheel" tabindex="0" role="listbox" aria-label="終了（時）"></div>
+          <span class="colon" aria-hidden="true">:</span>
+          <div id="endM" class="wheel" tabindex="0" role="listbox" aria-label="終了（分）"></div>
         </div>
-        <div id="breaks" class="breaks num"></div>
       </section>
-
-      <section id="history" hidden>
-        <h2 class="sectionTitle">履歴</h2>
-        <ul id="historyList" class="historyList"></ul>
-      </section>
-
-      <details class="rules panel">
-        <summary>計算ルール</summary>
-        <p><b>休憩</b>：<span id="ruleBreaks"></span></p>
-        <p><b>丸め</b>：<span id="ruleRound"></span></p>
-        <p><b>日付またぎ</b>：終了が開始より前なら翌日として計算</p>
-      </details>
     </div>
+
+    <section id="result" class="result panel">
+      <p id="detail" class="detail num"></p>
+      <div class="tl" aria-hidden="true">
+        <div id="tlBar" class="tl-bar"><i id="w1" class="w"></i><i id="w2" class="w"></i></div>
+        <div class="tl-sky"></div>
+        <div class="tl-scale"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+      </div>
+      <div id="breaks" class="breaks num"></div>
+    </section>
+
+    <section id="history" hidden>
+      <h2 class="sectionTitle">履歴</h2>
+      <ul id="historyList" class="historyList"></ul>
+    </section>
+
+    <details class="rules panel">
+      <summary>計算ルール・操作</summary>
+      <p><b>休憩</b>：<span id="ruleBreaks"></span></p>
+      <p><b>丸め</b>：<span id="ruleRound"></span></p>
+      <p><b>日付またぎ</b>：終了が開始より前なら翌日として計算</p>
+      <p><b>操作</b>：ドラムを回す／円の S・E をドラッグ（5分刻み）／S・E を選んで ←→ で1分・PageUp/Down で15分／中央の数字をタップでコピー</p>
+    </details>
   </main>
 
   <div id="toast" class="toast" role="status"></div>
@@ -283,6 +458,8 @@
     const HISTORY_KEY = "pipitto.history";
     const HISTORY_MAX = 10;
     const MERGE_MS = 10000;    // 続けて操作したときは、この間隔内なら同じ履歴を更新する
+    const SOUND_KEY = "pipitto.sound";
+    const SETTLE_MS = 700;     // ドラムやノブを止めてから、履歴保存とコピーをするまでの待ち
 
     // ===== 時刻 =====
     const DAY = 1440;
@@ -292,7 +469,7 @@
     const clock = min => `${pad2(Math.floor(min / 60) % 24)}:${pad2(min % 60)}`;
     const clockLabel = min => (min >= DAY ? "翌" : "") + clock(min);
     const dur = min => `${Math.floor(min / 60)}:${pad2(min % 60)}`;
-    const nowHHMM = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+    const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
     const startOfDay = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 
     // ===== 計算 =====
@@ -328,56 +505,85 @@
       if (text != null) el.textContent = text;
       return el;
     };
-    const getTime = p => `${$(p + "H").value}:${$(p + "M").value}`;
-    const setTime = (p, hhmm) => { const [h, m] = hhmm.split(":"); $(p + "H").value = h; $(p + "M").value = m; };
+    const dial = $("dial");
+    const knobs = { start: $("kStart"), end: $("kEnd") };
+    const OFF = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--off")) || 0;
+    const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    const state = { start: 0, end: 0 }; // 分（0〜1439）
     let endIsNow = false; // 終了が「今」由来なら、タブに戻ったときに現在時刻へ更新する
     let copyText = "";
     let copySeq = 0;
     let session = null;   // 続けて操作中の履歴 { id, at }
+    let settleTimer;
+    let dialAngle = null; // 開始角。巻き戻らないよう連続値で持つ
 
-    function update(kind) {
-      const start = getTime("start");
-      const end = getTime("end");
-      const r = compute(start, end);
+    // 表示だけ更新（ドラムを回している最中も呼ばれる）
+    function render() {
+      const r = compute(clock(state.start), clock(state.end));
+      renderDial(r);
       renderResult(r);
+      renderHistory();
+    }
+
+    // 確定：履歴に残してコピーする
+    function commit(kind) {
+      clearTimeout(settleTimer);
+      const start = clock(state.start);
+      const end = clock(state.end);
+      const r = compute(start, end);
       if (r) {
         if (kind) record(start, end, kind);
         copyResult(false);
       }
       renderHistory();
     }
+    const commitLater = kind => { clearTimeout(settleTimer); settleTimer = setTimeout(() => commit(kind), SETTLE_MS); };
+    const update = kind => { render(); commit(kind); };
+
+    function renderDial(r) {
+      const target = state.start / 4;
+      dialAngle = dialAngle == null ? target : dialAngle + ((((target - dialAngle) % 360) + 540) % 360 - 180);
+      dial.style.setProperty("--a0", `${dialAngle}deg`);
+      dial.style.setProperty("--len", `${r ? (r.end - r.start) / 4 : 0}deg`);
+      $("big").style.setProperty("--t", r ? r.rounded : 0);
+      dial.classList.toggle("warn", !r);
+      for (const p of ["start", "end"]) {
+        knobs[p].setAttribute("aria-valuenow", state[p]);
+        knobs[p].setAttribute("aria-valuetext", clock(state[p]));
+      }
+      $("nextDay").hidden = !(r && r.end >= DAY);
+    }
+
+    function setSeg(el, left, width) {
+      el.style.setProperty("--l", left);
+      el.style.setProperty("--w", width);
+    }
 
     function renderResult(r) {
       $("result").classList.toggle("warn", !r);
       $("copyBtn").disabled = !r;
-      $("timelineWrap").hidden = !r;
       $("breaks").hidden = !r;
       setCopyState("");
 
       if (!r) {
         copyText = "";
-        $("mainValue").textContent = "0:00";
+        $("copyBtn").setAttribute("aria-label", "稼働 0:00");
         $("detail").textContent = "開始と終了が同じ時刻です";
+        setSeg($("w1"), 0, 0);
+        setSeg($("w2"), 0, 0);
         return;
       }
 
       copyText = dur(r.rounded);
-      $("mainValue").textContent = copyText;
+      $("copyBtn").setAttribute("aria-label", `稼働 ${copyText}（タップでコピー）`);
       const diff = r.rounded - r.raw;
       $("detail").textContent = `実働 ${dur(r.raw)} → ${ROUND_UNIT}分丸め `
         + (diff === 0 ? "端数なし" : `${diff > 0 ? "+" : "−"}${Math.abs(diff)}分`);
 
-      const span = r.end - r.start;
-      $("timeline").replaceChildren(...r.breaks.map(b => {
-        const seg = make("span", "brk");
-        seg.style.left = `${(b.s - r.start) / span * 100}%`;
-        seg.style.width = `${(b.e - b.s) / span * 100}%`;
-        seg.title = `休憩 ${clockLabel(b.s)}–${clock(b.e)}`;
-        return seg;
-      }));
-      $("tlStart").textContent = clock(r.start);
-      $("tlEnd").textContent = clockLabel(r.end);
+      // 0〜24時の帯。日をまたぐ分は2本に分ける
+      if (r.end <= DAY) { setSeg($("w1"), r.start, r.end - r.start); setSeg($("w2"), 0, 0); }
+      else { setSeg($("w1"), r.start, DAY - r.start); setSeg($("w2"), 0, r.end - DAY); }
 
       $("breaks").replaceChildren(
         make("span", null, r.breakMins ? `休憩 −${r.breakMins}分` : "休憩なし"),
@@ -464,8 +670,8 @@
 
     function renderHistory() {
       const list = loadHistory();
-      const start = getTime("start");
-      const end = getTime("end");
+      const start = clock(state.start);
+      const end = clock(state.end);
       $("history").hidden = list.length === 0;
 
       $("historyList").replaceChildren(...list.map(e => {
@@ -480,10 +686,11 @@
           make("span", "hValue num", r ? dur(r.rounded) : "0:00"),
         );
         pick.addEventListener("click", () => {
-          setTime("start", e.start);
-          setTime("end", e.end);
+          state.start = toMin(e.start);
+          state.end = toMin(e.end);
           endIsNow = false;
           session = null;
+          syncWheels(true);
           update(null);
         });
 
@@ -500,40 +707,237 @@
       }));
     }
 
-    // ===== 初期化 =====
-    for (const id of ["startH", "endH"]) for (let i = 0; i < 24; i++) $(id).add(new Option(pad2(i)));
-    for (const id of ["startM", "endM"]) for (let i = 0; i < 60; i++) $(id).add(new Option(pad2(i)));
+    // ===== 操作音（Web Audio）：ドラムが1目盛り動くたびにカチッ =====
+    let audio = null;
+    let lastTick = 0;
+    let soundOn = (() => { try { return localStorage.getItem(SOUND_KEY) !== "off"; } catch { return true; } })();
+    function wakeAudio() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!audio && AC) audio = new AC();
+      if (audio && audio.state === "suspended") audio.resume();
+    }
+    addEventListener("pointerdown", wakeAudio, { passive: true });
+    addEventListener("keydown", wakeAudio);
+    function tick() {
+      if (!soundOn || !audio || audio.state !== "running") return;
+      const now = performance.now();
+      if (now - lastTick < 28) return;
+      lastTick = now;
+      const t = audio.currentTime;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(2200, t);
+      osc.frequency.exponentialRampToValueAtTime(500, t + .025);
+      gain.gain.setValueAtTime(.12, t);
+      gain.gain.exponentialRampToValueAtTime(.0001, t + .03);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t);
+      osc.stop(t + .035);
+      if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(3);
+    }
+    function paintSound() {
+      $("sound").textContent = soundOn ? "🔊" : "🔇";
+      $("sound").setAttribute("aria-pressed", soundOn);
+    }
+    $("sound").addEventListener("click", () => {
+      soundOn = !soundOn;
+      try { localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off"); } catch {}
+      paintSound();
+      tick();
+    });
 
+    // ===== ドラム =====
+    // pending：プログラムで回している最中の目標。途中の目盛りでは state を書き換えない
+    const wheels = {};
+    for (const [id, count] of [["startH", 24], ["startM", 60], ["endH", 24], ["endM", 60]]) {
+      const el = $(id);
+      for (let i = 0; i < count; i++) {
+        const opt = make("div", "opt");
+        opt.setAttribute("role", "option");
+        opt.setAttribute("aria-selected", "false");
+        opt.dataset.i = i;
+        opt.append(make("span", null, pad2(i)));
+        el.append(opt);
+      }
+      wheels[id] = { el, count, idx: -1, pending: null, target: null };
+    }
+    const itemH = () => wheels.startH.el.firstElementChild.offsetHeight;
+    const clampIdx = (w, i) => Math.max(0, Math.min(w.count - 1, i));
+    const wheelValue = w => w.pending ?? w.idx;
+
+    function selectIdx(w, i) {
+      w.el.children[w.idx]?.setAttribute("aria-selected", "false");
+      w.el.children[i].setAttribute("aria-selected", "true");
+      w.idx = i;
+    }
+
+    function setWheel(id, i, smooth) {
+      const w = wheels[id];
+      i = clampIdx(w, i);
+      if (smooth && i !== w.idx && !reducedMotion()) {
+        w.pending = i;
+        w.el.scrollTo({ top: i * itemH(), behavior: "smooth" });
+        return;
+      }
+      w.pending = null;
+      w.el.scrollTo({ top: i * itemH(), behavior: "instant" });
+      if (i !== w.idx) { selectIdx(w, i); tick(); }
+    }
+
+    function syncWheels(smooth, parts = ["start", "end"]) {
+      for (const p of parts) {
+        setWheel(p + "H", Math.floor(state[p] / 60), smooth);
+        setWheel(p + "M", state[p] % 60, smooth);
+      }
+    }
+
+    for (const [id, w] of Object.entries(wheels)) {
+      const part = id.startsWith("start") ? "start" : "end";
+      w.el.addEventListener("scroll", () => {
+        const i = clampIdx(w, Math.round(w.el.scrollTop / itemH()));
+        if (i === w.target) w.target = null;
+        if (i === w.idx) return;
+        selectIdx(w, i);
+        tick();
+        if (w.pending != null) {
+          if (i === w.pending) w.pending = null;
+          return;
+        }
+        state[part] = wheelValue(wheels[part + "H"]) * 60 + wheelValue(wheels[part + "M"]);
+        if (part === "end") endIsNow = false;
+        render();
+        commitLater("edit");
+      }, { passive: true });
+      w.el.addEventListener("scrollend", () => { w.pending = null; w.target = null; });
+      for (const type of ["pointerdown", "wheel", "touchstart"]) {
+        w.el.addEventListener(type, () => { w.pending = null; }, { passive: true });
+      }
+      w.el.addEventListener("click", e => {
+        const opt = e.target.closest(".opt");
+        if (!opt) return;
+        w.pending = null;
+        w.el.scrollTo({ top: +opt.dataset.i * itemH(), behavior: reducedMotion() ? "instant" : "smooth" });
+      });
+      w.el.addEventListener("keydown", e => {
+        const d = { ArrowUp: -1, ArrowDown: 1, PageUp: -5, PageDown: 5, Home: -999, End: 999 }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        w.pending = null;
+        w.target = clampIdx(w, (w.target ?? w.idx) + d);
+        w.el.scrollTo({ top: w.target * itemH(), behavior: reducedMotion() ? "instant" : "smooth" });
+      });
+    }
+
+    // ===== ダイヤルのノブ =====
+    // 中心からの角度 → 分（5分刻み）
+    function pointToMin(e) {
+      const b = dial.getBoundingClientRect();
+      const x = e.clientX - (b.left + b.width / 2);
+      const y = e.clientY - (b.top + b.height / 2);
+      const deg = (((Math.atan2(x, -y) * 180 / Math.PI - OFF) % 360) + 360) % 360;
+      return (Math.round(deg * 4 / 5) * 5) % DAY;
+    }
+
+    function setFromDial(part, min) {
+      if (min === state[part]) return false;
+      state[part] = min;
+      if (part === "end") endIsNow = false;
+      render();
+      syncWheels(false, [part]);
+      return true;
+    }
+
+    for (const part of ["start", "end"]) {
+      const knob = knobs[part];
+      let moved = false;
+      knob.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        knob.focus({ preventScroll: true });
+        knob.setPointerCapture(e.pointerId);
+        dial.classList.add("dragging");
+        clearTimeout(settleTimer);
+        moved = false;
+      });
+      knob.addEventListener("pointermove", e => {
+        if (knob.hasPointerCapture(e.pointerId) && setFromDial(part, pointToMin(e))) moved = true;
+      });
+      const release = () => {
+        if (!dial.classList.contains("dragging")) return;
+        dial.classList.remove("dragging");
+        if (moved) commit("edit");
+      };
+      knob.addEventListener("pointerup", release);
+      knob.addEventListener("pointercancel", release);
+      knob.addEventListener("keydown", e => {
+        const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 15, PageDown: -15 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        setFromDial(part, (state[part] + step + DAY) % DAY);
+        commitLater("edit");
+      });
+    }
+
+    // 現在時刻：ダイヤルの針と、帯の白線。昼夜で針先の色を変える
+    function tickNow() {
+      const d = new Date();
+      const m = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+      dial.style.setProperty("--now", `${m / 4}deg`);
+      $("tlNow").style.setProperty("--l", m);
+      dial.classList.toggle("night", m < 6 * 60 || m >= 18 * 60);
+    }
+
+    // ===== 初期化 =====
     $("ruleBreaks").textContent = BREAKS.map(([s, e]) => `${s}–${e}`).join(" / ");
     $("ruleRound").textContent = `${ROUND_UNIT}分単位。端数が${ROUND_UP_FROM}分以上なら繰り上げ`
       + `（例：${ROUND_UNIT + ROUND_UP_FROM - 1}分→${ROUND_UNIT}分、${ROUND_UNIT + ROUND_UP_FROM}分→${ROUND_UNIT * 2}分）`;
 
-    for (const id of ["startH", "startM"]) $(id).addEventListener("change", () => update("edit"));
-    for (const id of ["endH", "endM"]) {
-      $(id).addEventListener("change", () => { endIsNow = false; update("edit"); });
+    // 休憩の位置は BREAKS から作る（ダイヤルのマスクと帯）
+    const sortedBreaks = [...BREAK_MINS].sort((a, b) => a[0] - b[0]);
+    dial.style.setProperty("--brk-mask", `conic-gradient(from var(--off), ${
+      sortedBreaks.map(([s, e]) => `#0000 0 ${s / 4}deg, #000 0 ${e / 4}deg`).join(", ")}, #0000 0)`);
+    for (const [s, e] of sortedBreaks) {
+      const seg = make("i", "b");
+      setSeg(seg, s, e - s);
+      $("tlBar").append(seg);
     }
+    const nowMark = make("i", "now");
+    nowMark.id = "tlNow";
+    $("tlBar").append(nowMark);
+
     $("now").addEventListener("click", () => {
-      setTime("end", nowHHMM());
+      state.end = nowMin();
       endIsNow = true;
+      syncWheels(true, ["end"]);
       update("now");
     });
     $("copyBtn").addEventListener("click", () => copyResult(true));
 
     // 開きっぱなしのタブに戻ったとき、終了が「今」のままなら現在時刻に合わせ直す
     function refreshNow() {
+      tickNow();
       if (document.visibilityState !== "visible" || !endIsNow) return;
-      const now = nowHHMM();
-      if (now === getTime("end")) return;
-      setTime("end", now);
+      const now = nowMin();
+      if (now === state.end) return;
+      state.end = now;
+      syncWheels(false, ["end"]);
       update("now");
     }
     document.addEventListener("visibilitychange", refreshNow);
     window.addEventListener("focus", refreshNow);
 
-    setTime("start", loadHistory()[0]?.start ?? DEFAULT_START);
-    setTime("end", nowHHMM());
+    state.start = toMin(loadHistory()[0]?.start ?? DEFAULT_START);
+    state.end = nowMin();
     endIsNow = true;
-    update("now");
+    syncWheels(false);
+    paintSound();
+    tickNow();
+    setInterval(tickNow, 30000);
+
+    // 弧の長さ0から描き始めて、開いたときにスイープさせる
+    dialAngle = state.start / 4;
+    dial.style.setProperty("--a0", `${dialAngle}deg`);
+    requestAnimationFrame(() => requestAnimationFrame(() => update("now")));
   </script>
   <!-- Cloudflare Web Analytics -->
     <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9eb34df69436440084841b77ee7ecc10"}'></script>
