@@ -459,7 +459,7 @@
     const HISTORY_MAX = 10;
     const MERGE_MS = 10000;    // 続けて操作したときは、この間隔内なら同じ履歴を更新する
     const SOUND_KEY = "pipitto.sound";
-    const SETTLE_MS = 700;     // ドラムやノブを止めてから、履歴保存とコピーをするまでの待ち
+    const SETTLE_MS = 700;     // ドラムやノブを止めてから、履歴に保存するまでの待ち
 
     // ===== 時刻 =====
     const DAY = 1440;
@@ -526,16 +526,12 @@
       renderHistory();
     }
 
-    // 確定：履歴に残してコピーする
+    // 確定：履歴に残す（コピーは中央の数字をタップしたときだけ）
     function commit(kind) {
       clearTimeout(settleTimer);
       const start = clock(state.start);
       const end = clock(state.end);
-      const r = compute(start, end);
-      if (r) {
-        if (kind) record(start, end, kind);
-        copyResult(false);
-      }
+      if (kind && compute(start, end)) record(start, end, kind);
       renderHistory();
     }
     const commitLater = kind => { clearTimeout(settleTimer); settleTimer = setTimeout(() => commit(kind), SETTLE_MS); };
@@ -564,7 +560,7 @@
       $("result").classList.toggle("warn", !r);
       $("copyBtn").disabled = !r;
       $("breaks").hidden = !r;
-      setCopyState("");
+      setCopyState(r ? "tap" : "");
 
       if (!r) {
         copyText = "";
@@ -598,7 +594,7 @@
       el.textContent = { done: "✓ コピー済み", tap: "タップでコピー" }[state] || "";
     }
 
-    async function copyResult(explicit) {
+    async function copyResult() {
       if (!copyText) return;
       const text = copyText;
       const seq = ++copySeq;
@@ -606,17 +602,16 @@
       try { await navigator.clipboard.writeText(text); } catch { ok = false; }
       if (seq !== copySeq || text !== copyText) return;
 
-      // ブラウザは操作なしのコピーを拒むことがある（ページを開いた直後など）。そのときはタップを促す。
-      setCopyState(ok ? "done" : "tap");
-      if (ok) {
-        toast(`${text} をコピーしました`);
-        const hero = $("copyBtn");
-        hero.classList.remove("flash");
-        void hero.offsetWidth;
-        hero.classList.add("flash");
-      } else if (explicit) {
+      if (!ok) {
         toast("コピーできませんでした");
+        return;
       }
+      setCopyState("done");
+      toast(`${text} をコピーしました`);
+      const hero = $("copyBtn");
+      hero.classList.remove("flash");
+      void hero.offsetWidth;
+      hero.classList.add("flash");
     }
 
     let toastTimer;
@@ -911,7 +906,7 @@
       syncWheels(true, ["end"]);
       update("now");
     });
-    $("copyBtn").addEventListener("click", () => copyResult(true));
+    $("copyBtn").addEventListener("click", copyResult);
 
     // 開きっぱなしのタブに戻ったとき、終了が「今」のままなら現在時刻に合わせ直す
     function refreshNow() {
