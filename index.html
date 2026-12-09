@@ -251,7 +251,7 @@
       box-shadow:0 6px 16px oklch(0.7 0.2 290 / .35); }
     .nowBtn:active{ translate:0 1px; }
 
-    .drum{ --item:38px; position:relative; height:calc(var(--item) * 5);
+    .drum{ --item:38px; position:relative; height:calc(var(--item) * 5 + 2px); /* +2px = 上下の枠線 */
       display:grid; grid-template-columns:1fr auto 1fr; align-items:center;
       border-radius:14px; overflow:hidden; border:1px solid var(--line); background:oklch(0.1 0.02 275 / .55);
       transition:border-color .2s, box-shadow .2s; }
@@ -265,9 +265,13 @@
       scroll-snap-type:y mandatory; overscroll-behavior:contain; scrollbar-width:none;
       padding-block:calc(var(--item) * 2);
       perspective:300px;
-      mask-image:linear-gradient(#0000, #000 30%, #000 70%, #0000); }
+      mask-image:linear-gradient(#0000, #000 30%, #000 70%, #0000);
+      cursor:grab; user-select:none; -webkit-user-select:none; }
     .wheel::-webkit-scrollbar{ display:none; }
-    .opt{ height:var(--item); display:grid; place-items:center; cursor:pointer; scroll-snap-align:center;
+    /* マウスでつかんでいる間はスナップを外して、指の動きにそのまま追従させる */
+    .wheel.grabbing{ cursor:grabbing; scroll-snap-type:none; }
+    .wheel.grabbing .opt[aria-selected="true"] > span{ color:var(--text); font-weight:800; }
+    .opt{ height:var(--item); display:grid; place-items:center; scroll-snap-align:center;
       font:600 22px/1 system-ui; font-variant-numeric:tabular-nums; color:oklch(0.74 0.03 275 / .8);
       container-type:scroll-state; }
     .opt > span{ transition:color .15s; }
@@ -437,7 +441,7 @@
       <p><b>休憩</b>：<span id="ruleBreaks"></span></p>
       <p><b>丸め</b>：<span id="ruleRound"></span></p>
       <p><b>日付またぎ</b>：終了が開始より前なら翌日として計算</p>
-      <p><b>操作</b>：ドラムを回す／円の S・E をドラッグ（5分刻み）／S・E を選んで ←→ で1分・PageUp/Down で15分／中央の数字をタップでコピー</p>
+      <p><b>操作</b>：ドラムをホイール・ドラッグ・スワイプで回す／円の S・E をドラッグ（5分刻み）／S・E を選んで ←→ で1分・PageUp/Down で15分／中央の数字をタップでコピー</p>
     </details>
   </main>
 
@@ -808,7 +812,63 @@
       for (const type of ["pointerdown", "wheel", "touchstart"]) {
         w.el.addEventListener(type, () => { w.pending = null; }, { passive: true });
       }
+      // マウスでつかんで上下にドラッグ（タッチは元からスワイプできるので触らない）
+      let drag = null;
+      let settle = null; // 離したあとの惰性スクロール。止まったらスナップを戻す
+      const unlockSnap = () => {
+        if (!settle) return;
+        w.el.removeEventListener("scrollend", settle.onEnd);
+        clearTimeout(settle.timer);
+        settle = null;
+        w.el.classList.remove("grabbing");
+      };
+      w.el.addEventListener("pointerdown", e => {
+        w.dragged = false;
+        if (e.pointerType !== "mouse" || e.button !== 0) return;
+        drag = { id: e.pointerId, y: e.clientY, top: w.el.scrollTop, on: false, trail: [] };
+      });
+      w.el.addEventListener("pointermove", e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dy = e.clientY - drag.y;
+        if (!drag.on) {
+          if (Math.abs(dy) < 4) return; // 少し動くまではクリック扱い
+          drag.on = true;
+          if (settle) { // 惰性中につかみ直した
+            w.el.removeEventListener("scrollend", settle.onEnd);
+            clearTimeout(settle.timer);
+            settle = null;
+          }
+          w.el.setPointerCapture(e.pointerId);
+          w.el.classList.add("grabbing");
+          w.pending = null;
+          w.target = null;
+        }
+        w.el.scrollTop = drag.top - dy;
+        drag.trail.push({ t: e.timeStamp, top: w.el.scrollTop });
+      });
+      const release = e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const { on, trail } = drag;
+        drag = null;
+        if (!on) return;
+        w.dragged = true; // 直後の click で項目を選び直さない
+        // 離す直前0.1秒の速さで少しだけ惰性をつけ、いちばん近い目盛りに止める
+        const last = trail.at(-1);
+        const first = trail.find(p => p.t >= last.t - 100) ?? last;
+        const v = e.timeStamp - last.t < 80 && last.t > first.t ? (last.top - first.top) / (last.t - first.t) : 0;
+        const goal = clampIdx(w, Math.round((w.el.scrollTop + v * 180) / itemH())) * itemH();
+        w.el.scrollTo({ top: goal, behavior: reducedMotion() ? "instant" : "smooth" });
+        // ドラッグ中の scrollend も届くので、目標に着いたときだけスナップを戻す
+        const onEnd = () => { if (Math.abs(w.el.scrollTop - goal) <= 1) unlockSnap(); };
+        settle = { onEnd, timer: setTimeout(unlockSnap, 1000) }; // scrollend 非対応のブラウザ向け
+        w.el.addEventListener("scrollend", onEnd);
+        onEnd(); // すでに目盛りの上で離したとき
+      };
+      w.el.addEventListener("pointerup", release);
+      w.el.addEventListener("pointercancel", release);
+
       w.el.addEventListener("click", e => {
+        if (w.dragged) { w.dragged = false; return; }
         const opt = e.target.closest(".opt");
         if (!opt) return;
         w.pending = null;
