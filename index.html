@@ -32,7 +32,7 @@
       --face-n:   oklch(0.08 0.04 275 / .5);
       --face-d:   oklch(0.85 0.08 85 / .08);
       --ease:  cubic-bezier(.2,.8,.2,1);
-      --size:  min(84vw, 380px);
+      --size:  min(100vw - 66px, 380px);   /* 66px = 画面の余白14×2 + カードの余白18×2 + 枠線 */
       --off:   180deg;   /* 文字盤の向き。180deg = 正午が真上（上半分が昼、下半分が夜） */
     }
 
@@ -87,6 +87,7 @@
       .panel, .drum{ corner-shape:squircle; border-radius:26px; }
     }
     .panel{ border-radius:16px; border:1px solid var(--line); background:oklch(1 0 0 / .04); }
+    .col{ display:grid; gap:14px; align-content:start; min-width:0; }
 
     .header{ display:flex; align-items:center; gap:12px; }
     .logo{ width:40px; height:40px; flex:none; border-radius:13px; display:grid; place-items:center; font-size:20px;
@@ -348,6 +349,15 @@
     }
     .toast.show{ opacity:1; transform:translate(-50%, 0); }
 
+    /* ===== 横幅が広い画面（パソコンなど）：左にダイヤル、右に操作を並べる ===== */
+    @media (min-width: 880px){
+      :root{ --size:clamp(320px, 40vw, 430px); }
+      .card{ width:min(100%, 980px); padding:24px; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); column-gap:28px; }
+      .header{ grid-column:1 / -1; }
+      .col-dial{ position:sticky; top:24px; }   /* 履歴が長くなってもダイヤルは見えたまま */
+      .drum{ --item:42px; }
+    }
+
     @media (prefers-reduced-motion: reduce){
       *{ transition:none !important; animation:none !important; }
     }
@@ -366,6 +376,7 @@
       <button id="sound" class="iconBtn" type="button" aria-pressed="true" title="操作音">🔊</button>
     </header>
 
+    <div class="col col-dial">
     <div id="dial" class="dial">
       <div class="ring sky"></div>
       <div class="face"></div>
@@ -397,7 +408,9 @@
       <span><i class="sw sw-night"></i>夜</span>
       <span><i class="sw sw-now"></i>現在</span>
     </div>
+    </div>
 
+    <div class="col col-ops">
     <div class="pickers">
       <section class="picker s panel" aria-label="開始">
         <div class="p-head"><span class="k">開始</span></div>
@@ -443,6 +456,7 @@
       <p><b>日付またぎ</b>：終了が開始より前なら翌日として計算</p>
       <p><b>操作</b>：ドラムをホイール・ドラッグ・スワイプで回す／円の S・E をドラッグ（5分刻み）／S・E を選んで ←→ で1分・PageUp/Down で15分／中央の数字をタップでコピー</p>
     </details>
+    </div>
   </main>
 
   <div id="toast" class="toast" role="status"></div>
@@ -978,6 +992,8 @@
       syncWheels(false, ["end"]);
       update("now");
     }
+    // 画面幅でドラムの目盛りの高さが変わるので、切り替わったら位置を合わせ直す
+    matchMedia("(min-width: 880px)").addEventListener("change", () => syncWheels(false));
     document.addEventListener("visibilitychange", refreshNow);
     window.addEventListener("focus", refreshNow);
 
